@@ -4,6 +4,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import serializers as S
+from ..ai import service as ai
 from ..db import get_db
 from ..deps import current_user, owned, owned_project
 from ..models import Checkpoint, Document, UnfinishedThought, User
@@ -76,3 +77,14 @@ def update_thought(thought_id: int, body: ThoughtPatch, user: User = Depends(cur
 def delete_thought(thought_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     db.delete(owned(db, UnfinishedThought, thought_id, user.id))
     db.commit()
+
+
+@router.post("/{thought_id}/explain")
+def explain_thought(thought_id: int, regenerate: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Explain my thought: an elaborated reconstruction of this thought, linked to the selected tabs, visited pages,
+    notes and goal it most likely relates to. Labelled AI Guess; accept, correct (Partly) or reject it via
+    /api/suggestions/{id}/feedback."""
+    t = owned(db, UnfinishedThought, thought_id, user.id)
+    if not (t.thinking.strip() or t.missing.strip() or t.next_plan.strip()):
+        raise HTTPException(422, "This thought is empty")
+    return ai.serialize(ai.explain_thought(db, user.id, t, regenerate))
