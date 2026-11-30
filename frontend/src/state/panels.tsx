@@ -6,10 +6,10 @@
  * user had typed. Opening a new panel after going back clears the Forward history.
  * Navigation never saves data by itself.
  */
-import { createContext, useCallback, useContext, useMemo, useReducer, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useReducer, useRef, type ReactNode } from 'react'
 
 export type PanelType =
-  | 'pause' | 'thought' | 'resume' | 'why' | 'source' | 'help' | 'review' | 'checkpoint' | 'break' | 'compare'
+  | 'pause' | 'thought' | 'resume' | 'why' | 'source' | 'help' | 'review' | 'checkpoint' | 'break' | 'compare' | 'explain'
 
 export interface PanelEntry {
   key: string
@@ -24,7 +24,7 @@ export interface PanelStackState { entries: PanelEntry[]; index: number }
 type Action =
   | { t: 'open'; type: PanelType; props: Record<string, any> }
   | { t: 'back' } | { t: 'forward' } | { t: 'close' }
-  | { t: 'setState'; key: string; field: string; value: any }
+  | { t: 'setState'; key: string; field: string; value: any; initial?: any }
   | { t: 'setScroll'; key: string; scroll: number }
 
 let counter = 0
@@ -40,7 +40,12 @@ export function panelReducer(s: PanelStackState, a: Action): PanelStackState {
     case 'forward': return s.index < s.entries.length - 1 ? { ...s, index: s.index + 1 } : s
     case 'close': return { entries: [], index: -1 }
     case 'setState':
-      return { ...s, entries: s.entries.map(e => e.key === a.key ? { ...e, state: { ...e.state, [a.field]: a.value } } : e) }
+      return { ...s, entries: s.entries.map(e => {
+        if (e.key !== a.key) return e
+        // a function value updates from the latest stored value (needed for live voice dictation)
+        const v = typeof a.value === 'function' ? a.value(a.field in e.state ? e.state[a.field] : a.initial) : a.value
+        return { ...e, state: { ...e.state, [a.field]: v } }
+      }) }
     case 'setScroll':
       return { ...s, entries: s.entries.map(e => e.key === a.key ? { ...e, scroll: a.scroll } : e) }
   }
@@ -56,7 +61,7 @@ interface PanelApi {
   back: () => void
   forward: () => void
   close: () => void
-  setField: (key: string, field: string, value: any) => void
+  setField: (key: string, field: string, value: any, initial?: any) => void
   setScroll: (key: string, scroll: number) => void
 }
 
@@ -68,7 +73,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
   const back = useCallback(() => dispatch({ t: 'back' }), [])
   const forward = useCallback(() => dispatch({ t: 'forward' }), [])
   const close = useCallback(() => dispatch({ t: 'close' }), [])
-  const setField = useCallback((key: string, field: string, value: any) => dispatch({ t: 'setState', key, field, value }), [])
+  const setField = useCallback((key: string, field: string, value: any, initial?: any) => dispatch({ t: 'setState', key, field, value, initial }), [])
   const setScroll = useCallback((key: string, scroll: number) => dispatch({ t: 'setScroll', key, scroll }), [])
   const value = useMemo<PanelApi>(() => ({
     current: s.index >= 0 ? s.entries[s.index] : null,
@@ -88,10 +93,12 @@ export function usePanels(): PanelApi {
 }
 
 /** Form state that lives in the current panel's history entry (survives Back/Forward). */
-export function usePanelState<T>(field: string, initial: T): [T, (v: T) => void] {
+export function usePanelState<T>(field: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
   const { current, setField } = usePanels()
   const key = current?.key ?? ''
   const value = current && field in current.state ? (current.state[field] as T) : initial
-  const set = useCallback((v: T) => { if (key) setField(key, field, v) }, [key, field, setField])
+  const initRef = useRef(initial)
+  initRef.current = initial
+  const set = useCallback((v: T | ((prev: T) => T)) => { if (key) setField(key, field, v, initRef.current) }, [key, field, setField])
   return [value, set]
 }
