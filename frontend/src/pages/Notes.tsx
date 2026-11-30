@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
 import { del, get, patch, post } from '../api/client'
 import type { Checkpoint, Note, Reference, Thought } from '../api/types'
+import { VoiceButton, appendSpoken } from '../components/VoiceButton'
 import { Button, Card, Empty, Input, Label, PageHeader, ProvBadge, Spinner, TextArea, shortUrl, timeAgo } from '../components/ui'
 import { useApp } from '../state/app'
 
@@ -85,7 +86,8 @@ function RefForm({ projectId, r, onDone }: { projectId: number; r: Reference | n
         <div><Label htmlFor="r-u">Source URL</Label><Input id="r-u" type="url" value={f.url} onChange={set('url')} /></div>
         <div className="grid grid-cols-[1fr_100px] gap-2"><div><Label htmlFor="r-a">Authors</Label><Input id="r-a" value={f.authors} onChange={set('authors')} /></div>
           <div><Label htmlFor="r-y">Year</Label><Input id="r-y" inputMode="numeric" value={f.year} onChange={set('year')} /></div></div>
-        <div className="md:col-span-2"><Label htmlFor="r-w">Why I saved this</Label><TextArea id="r-w" rows={2} value={f.why_saved} onChange={set('why_saved')} placeholder="In your own words — kept separate from anything the AI infers" /></div>
+        <div className="md:col-span-2"><Label htmlFor="r-w">Why I saved this</Label><div className="flex gap-2"><TextArea id="r-w" rows={2} value={f.why_saved} onChange={set('why_saved')} placeholder="In your own words — kept separate from anything the AI infers" />
+          <VoiceButton onText={t => setF(v => ({ ...v, why_saved: appendSpoken(v.why_saved, t) }))} /></div></div>
         {!!thoughts.data?.thoughts.length && <fieldset><legend className="mb-1 text-[13px] font-semibold">Link to unfinished thoughts</legend>
           {thoughts.data.thoughts.slice(0, 8).map(t => <label key={t.id} className="flex gap-2 text-[13px]"><input type="checkbox" className="accent-[rgb(var(--navy))]" checked={thoughtIds.includes(t.id)} onChange={e => setThoughtIds(e.target.checked ? [...thoughtIds, t.id] : thoughtIds.filter(x => x !== t.id))} /><span className="truncate">{t.thinking || t.next_plan}</span></label>)}</fieldset>}
         {!!cps.data?.checkpoints.length && <fieldset><legend className="mb-1 text-[13px] font-semibold">Link to checkpoints</legend>
@@ -112,7 +114,8 @@ function Notes({ projectId }: { projectId: number }) {
             {list.data.notes.map(n => edit?.id === n.id ? (
               <Card key={n.id} className="space-y-2 p-4">
                 <Input aria-label="Title" value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} />
-                <TextArea aria-label="Note" rows={4} value={edit.body} onChange={e => setEdit({ ...edit, body: e.target.value })} />
+                <div className="flex gap-2"><TextArea aria-label="Note" rows={4} value={edit.body} onChange={e => setEdit({ ...edit, body: e.target.value })} />
+                  <VoiceButton projectId={projectId} onText={t => setEdit(v => v && ({ ...v, body: appendSpoken(v.body, t) }))} /></div>
                 <div className="flex justify-end gap-2"><Button size="sm" onClick={() => setEdit(null)}>Cancel</Button><Button size="sm" variant="primary" onClick={async () => { await patch(`/api/notes/${n.id}`, { title: edit.title, body: edit.body }); setEdit(null); qc.invalidateQueries() }}>Save</Button></div>
               </Card>
             ) : (
@@ -132,7 +135,8 @@ function Notes({ projectId }: { projectId: number }) {
       <Card className="h-fit space-y-2 p-4">
         <div className="font-semibold">New note</div>
         <Label htmlFor="n-t">Title</Label><Input id="n-t" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
-        <Label htmlFor="n-b">Note</Label><TextArea id="n-b" rows={5} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} />
+        <Label htmlFor="n-b">Note</Label><div className="flex gap-2"><TextArea id="n-b" rows={5} value={draft.body} onChange={e => setDraft({ ...draft, body: e.target.value })} placeholder="Type, or press the microphone and speak" />
+          <VoiceButton projectId={projectId} onText={t => setDraft(v => ({ ...v, body: appendSpoken(v.body, t) }))} /></div>
         <Button variant="primary" disabled={!draft.body.trim() && !draft.title.trim()} onClick={add}>Save note</Button>
       </Card>
     </div>

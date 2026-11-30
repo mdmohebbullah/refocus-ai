@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FilePlus2, FileText, Link2, Pencil, Pin, PinOff, Search, Trash2, Upload } from 'lucide-react'
 import { api, del, get, patch, post } from '../api/client'
 import type { Doc, Project } from '../api/types'
+import { VoiceButton, appendSpoken } from '../components/VoiceButton'
 import { Button, Card, Empty, Input, Label, PageHeader, Pill, Spinner, TextArea, timeAgo } from '../components/ui'
 import { useApp } from '../state/app'
 
@@ -42,8 +43,10 @@ export function ProjectForm({ initial, onDone }: { initial?: Project; onDone: (p
         <select id="pf-cat" value={category} onChange={e => setCategory(e.target.value)} className="h-10 w-full rounded-md border border-line bg-surface px-2 text-sm">
           {Object.entries(CAT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select></div>
-      <div><Label htmlFor="pf-goal" hint="(optional)">Goal</Label><TextArea id="pf-goal" rows={2} value={goal} onChange={e => setGoal(e.target.value)} placeholder="What are you trying to finish?" /></div>
-      <div><Label htmlFor="pf-desc" hint="(optional)">Description</Label><TextArea id="pf-desc" rows={2} value={description} onChange={e => setDescription(e.target.value)} /></div>
+      <div><Label htmlFor="pf-goal" hint="(optional)">Goal</Label><div className="flex gap-2"><TextArea id="pf-goal" rows={2} value={goal} onChange={e => setGoal(e.target.value)} placeholder="What are you trying to finish?" />
+        <VoiceButton onText={t => setGoal(v => appendSpoken(v, t))} /></div></div>
+      <div><Label htmlFor="pf-desc" hint="(optional)">Description</Label><div className="flex gap-2"><TextArea id="pf-desc" rows={2} value={description} onChange={e => setDescription(e.target.value)} />
+        <VoiceButton onText={t => setDescription(v => appendSpoken(v, t))} /></div></div>
       <div className="flex justify-end gap-2 pt-2"><Button type="submit" variant="primary" loading={busy}>{initial ? 'Save changes' : 'Create project'}</Button></div>
     </form>
   )

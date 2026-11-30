@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { get } from '../api/client'
 import type { Provenance } from '../api/types'
+import { VoiceButton } from '../components/VoiceButton'
 import { Card, Empty, Input, PageHeader, Pill, ProvBadge, Spinner, fmtTime, shortUrl } from '../components/ui'
 import { useApp } from '../state/app'
 import { usePanels } from '../state/panels'
@@ -47,7 +48,10 @@ export function SearchPage() {
       <PageHeader title="Smart Search" sub="Ask in your own words. Searches only what you saved or approved." />
       <form onSubmit={e => { e.preventDefault(); setQ(text.trim()) }} className="relative mb-2">
         <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-muted" aria-hidden />
-        <Input id="smart-search" aria-label="Search" className="h-12 pl-11 text-[15px]" placeholder="e.g. the article I opened yesterday" value={text} onChange={e => setText(e.target.value)} />
+        <div className="flex gap-2">
+          <Input id="smart-search" aria-label="Search" className="h-12 pl-11 text-[15px]" placeholder="e.g. the article I opened yesterday — or press the microphone" value={text} onChange={e => setText(e.target.value)} />
+          <VoiceButton once onText={t => { setText(t); setQ(t) }} />
+        </div>
       </form>
       <div className="mb-6 flex flex-wrap items-center gap-2 text-[13px]">
         {EXAMPLES.map(x => <button key={x} className="rounded-full border border-line px-3 py-1 text-muted hover:text-ink" onClick={() => { setText(x); setQ(x) }}>{x}</button>)}
