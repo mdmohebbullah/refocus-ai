@@ -4,7 +4,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, History, Library, Pin, Play, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, History, Library, Pin, Play, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { get, post } from '../api/client'
 import type { HelpLevel, ResumeCard, Suggestion } from '../api/types'
 import { Button, Pill, ProvBox, Spinner, fmtMinutes, fmtTime } from './ui'
@@ -134,7 +134,8 @@ export function ResumeCardView({ projectId, checkpointId, onNavigateCheckpoint, 
       ) : <ProvBox kind="saved_by_you" title="Where you stopped"><span className="text-muted">No writing position was saved.</span></ProvBox>}
 
       {balanced && f.thoughts[0] && (
-        <ProvBox kind="saved_by_you" title="Your unfinished thought">
+        <ProvBox kind="saved_by_you" title="Your unfinished thought"
+          right={<Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => panels.open('explain', { thoughtId: f.thoughts[0].id })}>Explain my thought</Button>}>
           {f.thoughts[0].thinking && <p>{f.thoughts[0].thinking}</p>}
           {f.thoughts[0].missing && <p className="mt-1"><span className="text-muted">Missing:</span> {f.thoughts[0].missing}</p>}
           {f.thoughts[0].next_plan && <p className="mt-1"><span className="text-muted">You planned:</span> {f.thoughts[0].next_plan}</p>}
