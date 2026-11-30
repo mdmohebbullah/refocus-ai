@@ -1,6 +1,7 @@
 /**
  * Feature 18 — Voice Thought Capture.
- * - Explicit Start / Stop; never records continuously (auto-stops after 60 s).
+ * - Explicit Start / Stop. Keeps listening through pauses until the user presses Stop
+ *   (auto-stops after 3 minutes). Words appear live while speaking.
  * - Uses the browser's speech recognition when available. In Chrome this sends audio to the
  *   browser vendor's speech service, so the user is told that before the first use.
  * - Otherwise, if the user allowed audio upload in Settings and the server has AI configured,
@@ -15,14 +16,21 @@ import { useApp } from '../state/app'
 import { cx } from './ui'
 
 const CONSENT_KEY = 'refocus.voiceConsent'
-const MAX_MS = 60_000
+const MAX_MS = 180_000
+
+/** Add spoken text to what is already typed, with one space between. */
+export const appendSpoken = (prev: string, t: string) => (prev.trim() ? prev.replace(/\s+$/, '') + ' ' : '') + t
 
 function speechCtor(): any { return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null }
 
-export function VoiceButton({ onText, projectId }: { onText: (t: string) => void; projectId?: number }) {
+export function VoiceButton({ onText, projectId, once }: { onText: (t: string) => void; projectId?: number; once?: boolean }) {
   const { me, toast } = useApp()
   const [state, setState] = useState<'idle' | 'consent' | 'recording' | 'transcribing'>('idle')
+  const [live, setLive] = useState('')
   const rec = useRef<any>(null)
+  const want = useRef(false)
+  const onTextRef = useRef(onText)
+  onTextRef.current = onText
   const timer = useRef<number | null>(null)
   const Speech = speechCtor()
   const canUpload = !!me?.preferences.voice_upload_allowed && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices
@@ -31,6 +39,7 @@ export function VoiceButton({ onText, projectId }: { onText: (t: string) => void
   useEffect(() => () => { stop() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function stop() {
+    want.current = false
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     try { rec.current?.stop() } catch { /* already stopped */ }
   }
@@ -39,11 +48,30 @@ export function VoiceButton({ onText, projectId }: { onText: (t: string) => void
     if (mode === 'speech') {
       const r = new Speech()
       r.lang = navigator.language || 'en-US'
-      r.interimResults = false
-      r.continuous = false
-      r.onresult = (e: any) => { const t = Array.from(e.results).map((x: any) => x[0].transcript).join(' ').trim(); if (t) onText(t) }
-      r.onerror = (e: any) => { toast(e.error === 'not-allowed' ? 'Microphone permission was denied. You can type instead.' : 'Voice capture failed. You can type instead.', 'error') }
-      r.onend = () => setState('idle')
+      r.interimResults = true     // show words while speaking
+      r.continuous = !once        // keep listening through short pauses (search: one phrase)
+      r.onresult = (e: any) => {
+        let interim = ''
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = String(e.results[i][0].transcript || '').trim()
+          if (!t) continue
+          if (e.results[i].isFinal) { onTextRef.current(t); if (once) want.current = false }
+          else interim += (interim ? ' ' : '') + t
+        }
+        setLive(interim)
+      }
+      r.onerror = (e: any) => {
+        if (e.error === 'no-speech' || e.error === 'aborted') return
+        want.current = false
+        toast(e.error === 'not-allowed' ? 'Microphone permission was denied. You can type instead.' : 'Voice capture failed. You can type instead.', 'error')
+      }
+      // Chrome ends a session after a long silence; restart until the user presses Stop.
+      r.onend = () => {
+        setLive('')
+        if (want.current) { try { r.start(); return } catch { /* fall through */ } }
+        setState('idle')
+      }
+      want.current = true
       rec.current = r
       r.start()
       setState('recording')
@@ -92,7 +120,12 @@ export function VoiceButton({ onText, projectId }: { onText: (t: string) => void
           state === 'recording' ? 'border-danger bg-danger-bg text-danger' : 'border-line bg-surface text-ink hover:bg-canvas', mode === 'none' && 'opacity-50')}>
         {state === 'recording' ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}
       </button>
-      {state === 'recording' && <span className="absolute -bottom-5 right-0 whitespace-nowrap text-[11px] font-semibold text-danger">● Recording</span>}
+      {state === 'recording' && (
+        <div role="status" aria-live="polite" className="absolute right-0 top-11 z-20 w-64 rounded-lg border border-danger/40 bg-surface p-2 text-[12px] shadow-lg">
+          <div className="font-semibold text-danger">● Listening — press ■ to stop</div>
+          {live ? <div className="mt-1 italic text-ink">{live}…</div> : <div className="mt-1 text-muted">Speak now. Your words go into the box.</div>}
+        </div>
+      )}
       {state === 'transcribing' && <span className="absolute -bottom-5 right-0 whitespace-nowrap text-[11px] text-muted">Transcribing…</span>}
       {state === 'consent' && (
         <div role="dialog" aria-label="Voice capture permission" className="absolute right-0 top-11 z-20 w-72 rounded-lg border border-line bg-surface p-3 text-[13px] shadow-xl">
