@@ -1,11 +1,11 @@
 /** Scenario 2 — Record an unfinished idea (Feature 8). User wording is saved exactly. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { CheckCircle2, ChevronLeft, ChevronRight, MapPin, Pin, PinOff, Play } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, ChevronRight, MapPin, Pin, PinOff, Play, Sparkles } from 'lucide-react'
 import { del, get, patch, post } from '../api/client'
 import type { Checkpoint, Reference, Thought } from '../api/types'
 import { Button, Check, Label, ProvBadge, Spinner, TextArea } from '../components/ui'
-import { VoiceButton } from '../components/VoiceButton'
+import { VoiceButton, appendSpoken } from '../components/VoiceButton'
 import { editorBridge, useApp } from '../state/app'
 import { usePanelState, usePanels } from '../state/panels'
 import { useShortcutEvent } from '../hooks/useShortcuts'
@@ -82,13 +82,13 @@ function ThoughtForm({ projectId, t, checkpointId }: { projectId: number; t: Det
       <div className="flex items-center gap-2"><ProvBadge kind="saved_by_you" /><span className="text-[12px] text-muted">Saved exactly as you write it.</span></div>
       <div><Label htmlFor="th-1">What were you thinking?</Label>
         <div className="flex gap-2"><TextArea id="th-1" rows={3} value={thinking} onChange={e => setThinking(e.target.value)} autoFocus={!t} />
-          <VoiceButton projectId={projectId} onText={x => { setThinking((thinking ? thinking + ' ' : '') + x); setOrigin('voice') }} /></div></div>
+          <VoiceButton projectId={projectId} onText={x => { setThinking(v => appendSpoken(v, x)); setOrigin('voice') }} /></div></div>
       <div><Label htmlFor="th-2">What information is missing?</Label>
         <div className="flex gap-2"><TextArea id="th-2" rows={2} value={missing} onChange={e => setMissing(e.target.value)} />
-          <VoiceButton projectId={projectId} onText={x => setMissing((missing ? missing + ' ' : '') + x)} /></div></div>
+          <VoiceButton projectId={projectId} onText={x => setMissing(v => appendSpoken(v, x))} /></div></div>
       <div><Label htmlFor="th-3">What were you planning to do next?</Label>
         <div className="flex gap-2"><TextArea id="th-3" rows={2} value={nextPlan} onChange={e => setNextPlan(e.target.value)} />
-          <VoiceButton projectId={projectId} onText={x => setNextPlan((nextPlan ? nextPlan + ' ' : '') + x)} /></div></div>
+          <VoiceButton projectId={projectId} onText={x => setNextPlan(v => appendSpoken(v, x))} /></div></div>
 
       <fieldset className="space-y-2 border-t border-line pt-3">
         <legend className="text-[13px] font-semibold">Links</legend>
@@ -115,6 +115,7 @@ function ThoughtForm({ projectId, t, checkpointId }: { projectId: number; t: Det
           <Button size="sm" icon={t.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />} onClick={togglePin}>{t.pinned ? 'Unpin' : 'Pin'}</Button>
           <Button size="sm" icon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={complete}>{t.completed ? 'Reopen' : 'Mark completed'}</Button>
           <Button size="sm" icon={<Play className="h-3.5 w-3.5" />} onClick={resumeFrom}>Resume from thought</Button>
+          <Button size="sm" variant="primary" icon={<Sparkles className="h-3.5 w-3.5" />} onClick={() => panels.open('explain', { thoughtId: t.id, projectId })}>Explain my thought</Button>
         </div>
       )}
       <div className="flex justify-end gap-2 border-t border-line pt-3">

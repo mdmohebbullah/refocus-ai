@@ -6,7 +6,7 @@ import type { Activity, Note, Position, Project, Reference, Tab, Task, Thought, 
 import { Button, Check, Input, Label, ProvBadge, Spinner, TextArea, cx, shortUrl } from '../components/ui'
 import { editorBridge, useApp } from '../state/app'
 import { usePanelState, usePanels } from '../state/panels'
-import { VoiceButton } from '../components/VoiceButton'
+import { VoiceButton, appendSpoken } from '../components/VoiceButton'
 import { useShortcutEvent } from '../hooks/useShortcuts'
 
 interface Draft {
@@ -159,9 +159,11 @@ export function PausePanel({ projectId, docId: openDocId, pos, openedAt }: Pause
         <div className="space-y-2.5 rounded-lg border border-line p-3">
           <div><Label htmlFor="pz-think">What were you thinking?</Label>
             <div className="flex gap-2"><TextArea id="pz-think" rows={2} value={thinking} onChange={e => setThinking(e.target.value)} />
-              <VoiceButton onText={t => setThinking((thinking ? thinking + ' ' : '') + t)} projectId={projectId} /></div></div>
-          <div><Label htmlFor="pz-miss">What information is missing?</Label><TextArea id="pz-miss" rows={2} value={missing} onChange={e => setMissing(e.target.value)} /></div>
-          <div><Label htmlFor="pz-next">What were you planning to do next?</Label><TextArea id="pz-next" rows={2} value={nextPlan} onChange={e => setNextPlan(e.target.value)} /></div>
+              <VoiceButton onText={t => setThinking(v => appendSpoken(v, t))} projectId={projectId} /></div></div>
+          <div><Label htmlFor="pz-miss">What information is missing?</Label><div className="flex gap-2"><TextArea id="pz-miss" rows={2} value={missing} onChange={e => setMissing(e.target.value)} />
+            <VoiceButton onText={t => setMissing(v => appendSpoken(v, t))} projectId={projectId} /></div></div>
+          <div><Label htmlFor="pz-next">What were you planning to do next?</Label><div className="flex gap-2"><TextArea id="pz-next" rows={2} value={nextPlan} onChange={e => setNextPlan(e.target.value)} />
+            <VoiceButton onText={t => setNextPlan(v => appendSpoken(v, t))} projectId={projectId} /></div></div>
           <p className="text-[12px] text-muted">Saved exactly as you type it — never rewritten by AI.</p>
         </div>
         {d.thoughts.map(t => (
@@ -190,7 +192,7 @@ export function PausePanel({ projectId, docId: openDocId, pos, openedAt }: Pause
             <Label htmlFor="pz-ans">Your answer</Label>
             <div className="flex gap-2">
               <TextArea id="pz-ans" rows={2} value={answer} onChange={e => setAnswer(e.target.value)} placeholder="A few words are enough" />
-              <VoiceButton onText={t => setAnswer((answer ? answer + ' ' : '') + t)} projectId={projectId} />
+              <VoiceButton onText={t => setAnswer(v => appendSpoken(v, t))} projectId={projectId} />
             </div>
           </>
         ) : <p className="mt-2 text-[13px] text-muted">Skipped. The question won't be shown when you return.</p>}

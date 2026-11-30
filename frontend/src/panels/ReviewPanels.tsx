@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react'
 import { get, patch, post } from '../api/client'
 import type { Checkpoint, HelpLevel, Suggestion } from '../api/types'
 import { ResumeCardView, useResume } from '../components/ResumeCardView'
+import { VoiceButton, appendSpoken } from '../components/VoiceButton'
 import { Button, Label, Pill, ProvBadge, ProvBox, Spinner, TextArea, cx, shortUrl } from '../components/ui'
 import { useApp } from '../state/app'
 import { usePanelState, usePanels } from '../state/panels'
@@ -172,7 +173,8 @@ export function ReviewPanel({ suggestionId, verdict: initial }: { suggestionId: 
       {verdict !== 'accept' && (
         <div>
           <Label htmlFor="rv-text" hint={verdict === 'reject' ? '(optional)' : undefined}>{verdict === 'partly' ? 'What is needed instead?' : 'What do you want to do instead?'}</Label>
-          <TextArea id="rv-text" rows={3} value={text} onChange={e => setText(e.target.value)} placeholder="Write your own next step" />
+          <div className="flex gap-2"><TextArea id="rv-text" rows={3} value={text} onChange={e => setText(e.target.value)} placeholder="Write or say your own next step" />
+            <VoiceButton onText={t => setText(v => appendSpoken(v, t))} /></div>
           <p className="mt-1 text-[12px] text-muted">Your words are saved as a <strong>User Confirmed</strong> step. The AI's text is kept only as history and never shown as information.</p>
         </div>
       )}
