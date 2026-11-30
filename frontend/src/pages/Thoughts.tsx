@@ -1,7 +1,7 @@
 /** Unfinished Thoughts (Feature 8). */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Lightbulb, Pin, Search } from 'lucide-react'
+import { Lightbulb, Pin, Search, Sparkles } from 'lucide-react'
 import { get } from '../api/client'
 import type { Thought } from '../api/types'
 import { Button, Card, Empty, Input, PageHeader, Pill, Spinner, timeAgo } from '../components/ui'
@@ -28,8 +28,8 @@ export function ThoughtsPage() {
       {!list.data ? <Spinner /> : list.data.thoughts.length === 0 ? <Empty title="No thoughts here" action={add} /> : (
         <div className="grid gap-3 md:grid-cols-2">
           {list.data.thoughts.map(t => (
-            <Card key={t.id} className="cursor-pointer p-4 hover:border-fact" role="button" tabIndex={0}
-              onClick={() => panels.open('thought', { projectId: project.id, thoughtId: t.id })} onKeyDown={e => e.key === 'Enter' && panels.open('thought', { projectId: project.id, thoughtId: t.id })}>
+            <Card key={t.id} className="p-4 hover:border-fact">
+              <button type="button" className="block w-full text-left" onClick={() => panels.open('thought', { projectId: project.id, thoughtId: t.id })}>
               <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                 {t.pinned && <Pill tone="blue"><Pin className="h-3 w-3" />Pinned</Pill>}
                 {t.completed && <Pill tone="green">Completed</Pill>}
@@ -38,6 +38,9 @@ export function ThoughtsPage() {
               </div>
               <p className="line-clamp-3">{t.thinking || t.next_plan || t.missing}</p>
               {t.missing && <p className="mt-2 line-clamp-2 text-[13px] text-muted">Missing: {t.missing}</p>}
+              </button>
+              <div className="mt-3"><Button size="sm" icon={<Sparkles className="h-3.5 w-3.5" />}
+                onClick={() => panels.open('explain', { thoughtId: t.id, projectId: project.id })}>Explain my thought</Button></div>
             </Card>
           ))}
         </div>
