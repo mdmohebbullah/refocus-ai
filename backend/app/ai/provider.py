@@ -56,6 +56,41 @@ class Proposal:
 
 
 @dataclass
+class ExplainPoint:
+    text: str
+    refs: list[str]
+    certainty: str = "medium"
+
+
+@dataclass
+class Explanation:
+    summary: str
+    points: list[ExplainPoint] = field(default_factory=list)
+    gaps: list[str] = field(default_factory=list)
+    next_step: str = ""
+    context_incomplete: bool = False
+
+
+EXPLAIN_TYPES = ("source", "activity", "note", "goal", "checkpoint")
+MAX_POINTS = 6
+
+
+def validate_points(ctx: AIContext, points: list[ExplainPoint], exclude: set[str] = frozenset()) -> list[ExplainPoint]:
+    """Keep points that cite at least one real, approved evidence item (never the thought itself)."""
+    known = ctx.by_ref()
+    out, used = [], set()
+    for p in points:
+        refs = [r for r in dict.fromkeys(p.refs) if r in known and r not in exclude and known[r].type in EXPLAIN_TYPES]
+        if not refs or not p.text.strip() or refs[0] in used:
+            continue
+        used.add(refs[0])
+        out.append(ExplainPoint(p.text.strip()[:600], refs[:3], p.certainty if p.certainty in ("low", "medium", "high") else "medium"))
+        if len(out) == MAX_POINTS:
+            break
+    return out
+
+
+@dataclass
 class ResumeProposal:
     context_guess: Proposal
     next_step: Proposal
@@ -148,6 +183,86 @@ class PlaceholderProvider:
                 return part.split(":", 1)[1].strip().rstrip(".!?;, ")
         return text.rstrip(".!?;, ")
 
+    # ---- Explain my thought: an elaborated, evidence-linked reconstruction of one unfinished thought
+    def explain_thought(self, ctx: AIContext, thought: dict, thought_ref: str) -> Explanation:
+        thinking = (thought.get("thinking") or "").strip().rstrip(".")
+        missing = (thought.get("missing") or "").strip().rstrip(".")
+        plan = (thought.get("next_plan") or "").strip().rstrip(".")
+        focus = " ".join([thinking, missing, plan, ctx.position_text])
+        # Browser evidence first: the selected tabs and pages visited before the pause carry the explanation;
+        # notes, goal and earlier checkpoints only fill in when there are fewer than three browser items.
+        browser = [e for e in ctx.evidence if e.type in ("source", "activity") and e.ref != thought_ref]
+        browser.sort(key=lambda e: (overlap(focus, e.text), e.type == "source", e.at or ""), reverse=True)
+        other = [e for e in ctx.evidence if e.type in ("note", "goal", "checkpoint") and e.ref != thought_ref]
+        other.sort(key=lambda e: (overlap(focus, e.text) * 3 + {"note": 2, "goal": 1, "checkpoint": 0}[e.type]), reverse=True)
+        cands = browser[:MAX_POINTS] + (other[:max(0, 3 - len(browser))] if len(browser) < 3 else [])
+
+        def shared_terms(e: Evidence) -> list[str]:
+            return sorted(set(keywords(focus, 30)) & set(keywords(e.text, 30)))[:3]
+
+        points: list[ExplainPoint] = []
+        for e in cands[:MAX_POINTS]:
+            terms = shared_terms(e)
+            tlist = ", ".join(f"“{t}”" for t in terms)
+            certainty = "high" if len(terms) >= 2 else ("medium" if terms else "low")
+            link = (f" It shares {tlist} with your thought, so it is probably connected to this idea." if terms
+                    else " It shares no key words with your thought, so the connection is uncertain.")
+            if e.type == "source":
+                why = e.text.split("Why you saved it:", 1)[1].strip() if "Why you saved it:" in e.text else ""
+                text = f"You had “{e.label}” open and selected for this project." + (f" You saved it because: {why}." if why else "") + link
+            elif e.type == "activity":
+                when = (e.at or "")[11:16]
+                text = f"You visited “{e.label}”" + (f" at {when} UTC" if when else "") + " before you paused." + link
+            elif e.type == "note":
+                text = f"Your note “{e.label}” says: “{e.text[:160].strip()}”." + link
+            elif e.type == "goal":
+                text = f"Your goal is: {e.text.rstrip('.')}. This thought is a step toward that goal."
+                certainty = "high"
+            else:
+                stop = e.text.split("Stopped at:", 1)[1].strip() if "Stopped at:" in e.text else e.text
+                text = f"At an earlier checkpoint you had stopped at: “{tail_words(stop, 12)}”." + link
+            points.append(ExplainPoint(text, [e.ref], certainty))
+        points = validate_points(ctx, points, {thought_ref})
+
+        strong = [p for p in points if p.certainty != "low" and ctx.by_ref()[p.refs[0]].type in ("source", "activity")]
+        any_browser = any(ctx.by_ref()[p.refs[0]].type in ("source", "activity") for p in points)
+        parts = ["This is a reconstruction built only from what you saved and selected."]
+        if thinking:
+            parts.append(f"You were probably developing this idea: “{thinking}”.")
+        if ctx.position_text:
+            parts.append(f"You wrote it while working on the sentence that ends “{tail_words(ctx.position_text, 12)}”.")
+        if strong:
+            titles = "; ".join(f"“{ctx.by_ref()[p.refs[0]].label}”" for p in strong[:3])
+            terms = sorted({t for p in strong[:3] for t in shared_terms(ctx.by_ref()[p.refs[0]])})[:4]
+            parts.append(f"The pages most closely related to it are {titles}" + (f", which share the terms {', '.join(terms)} with your idea." if terms else "."))
+        elif any_browser:
+            parts.append("None of your selected pages clearly matches this idea by its title, so the link to your tabs is uncertain.")
+        if missing:
+            parts.append(f"You noted that this is still missing: {missing}.")
+        if plan:
+            parts.append(f"Your plan was: {plan}.")
+        summary = " ".join(parts)
+
+        gaps = []
+        if missing:
+            gaps.append(missing)
+        if not strong:
+            gaps.append("No selected tab or visited page clearly matches this idea. Add the source you were using.")
+        if not ctx.position_text:
+            gaps.append("No writing position was saved with this thought.")
+
+        top = ctx.by_ref()[strong[0].refs[0]].label if strong else ""
+        if plan:
+            step = f"Start with your plan: {plan}" + (f", using “{top}”." if top else ".")
+        elif missing:
+            step = f"Look for what is missing: {missing}" + (f". Start with “{top}”." if top else ".")
+        elif top:
+            step = f"Open “{top}” and write one sentence that links it to your idea."
+        else:
+            step = "Write one sentence that finishes this thought."
+        incomplete = not thinking or not any_browser
+        return Explanation(summary, points, gaps, step, incomplete)
+
     def future_self_question(self, ctx: AIContext, thought: dict | None) -> str:
         thought = thought or {}
         has_tabs = any(e.type in ("source", "activity") for e in ctx.evidence)
@@ -229,6 +344,27 @@ class OpenAIProvider(PlaceholderProvider):
         if not cg.text or not ns.text:
             raise ValueError("incomplete AI response")
         return ResumeProposal(cg, ns, self.name)
+
+    def explain_thought(self, ctx: AIContext, thought: dict, thought_ref: str) -> Explanation:
+        schema = ('{"summary": str, "points": [{"text": str, "refs": [evidence ids], "certainty": "low|medium|high"}], '
+                  '"gaps": [str], "next_step": str, "context_incomplete": bool}')
+        data = self._json(
+            "The user saved an unfinished thought before a break. Write an elaborated explanation of what the thought probably "
+            "means, connecting it to the selected browser tabs, visited pages, notes and goal in the evidence. "
+            "summary: 90-160 words, written to the user ('You were probably…'), clearly a reconstruction, never stated as fact. "
+            "points: 2-6 items, each explains how ONE evidence item relates to the thought and cites its id in refs "
+            "(only ids of type source, activity, note, goal or checkpoint; never the thought itself). Say when a link is weak. "
+            "gaps: what is still missing or unclear. next_step: one concrete action. "
+            f"Return JSON shaped like {schema}.\nThe thought (id {thought_ref}): {json.dumps(thought)}\n"
+            f"Evidence:\n{json.dumps(ctx.payload())}")
+        points = [ExplainPoint(str(p.get("text", "")), [str(r) for r in p.get("refs", [])], str(p.get("certainty", "medium")))
+                  for p in data.get("points", [])]
+        summary = str(data.get("summary", "")).strip()
+        if not summary:
+            raise ValueError("empty explanation")
+        return Explanation(summary[:2000], validate_points(ctx, points, {thought_ref}),
+                           [str(g)[:300] for g in data.get("gaps", [])][:5], str(data.get("next_step", ""))[:400],
+                           bool(data.get("context_incomplete", False)))
 
     def future_self_question(self, ctx: AIContext, thought: dict | None) -> str:
         data = self._json("Write ONE short question (max 20 words) the user should answer for their future self before a break, "
